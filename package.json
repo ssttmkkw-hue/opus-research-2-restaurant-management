@@ -6,7 +6,7 @@
   "private": true,
   "scripts": {
     "start": "node server/server.js",
-    "test": "node --test tests/",
+    "test": "node --test tests/*.test.js",
     "balance": "node tools/balance.js"
   },
   "engines": { "node": ">=20" },

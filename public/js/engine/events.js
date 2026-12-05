@@ -278,7 +278,7 @@ export const EVENTS = {
     resolve(s, d, ch) {
       s.flags.uncleDone = true;
       if (ch === 'yes') {
-        s.debtFamily = (s.debtFamily || 0) + 30000; s.cash += 30000;
+        s.debtFamily = (s.debtFamily || 0) + 30000; G.receive(s, 30000, 'loan', '二舅借款');
         G.pay(s, 25000, 'decor', '旗舰店装修'); s.outlet.decor += 25000;
         s.story.push({ day: s.day, type: 'uncle', text: '借了二舅 3 万，装修花了 2.5 万' });
         return { text: '施工队连夜进场。三天后，你的摊子背后多了一面金色的"品牌墙"，二舅在墙前拍了九张照片发朋友圈。（亲戚借款 3 万，结算时计入负债）', tone: 'warn' };

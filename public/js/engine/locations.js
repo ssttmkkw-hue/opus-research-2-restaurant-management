@@ -10,12 +10,12 @@ export const POI = {
     clues: ['围挡上写着"文明施工"，门口停着三辆渣土车', '中午十一点半，安全帽像潮水一样涌出来', '工头在门口打电话："饭钱月底一起结"'],
   },
   metro: {
-    name: '地铁口', emoji: '🚇', color: '#3a7bd5',
+    outside: { meal: { morning: 0.2 }, snack: { morning: 0.2, dinner: 0.2 } }, name: '地铁口', emoji: '🚇', color: '#3a7bd5',
     pop: { morning: { commuter: 270, office: 45 }, lunch: { commuter: 30 }, afternoon: { commuter: 40, student: 10 }, dinner: { commuter: 210, office: 35 }, night: { commuter: 45, nightowl: 15 } },
     clues: ['早高峰人很多，但几乎每个人都在小跑', '出站口离路口有 80 米，中间隔着一个红绿灯', '晚上出站的人走得慢一点，有人在看手机找吃的'],
   },
   office: {
-    name: '写字楼', emoji: '🏢', color: '#5a8fa8',
+    outside: { meal: { lunch: 0.35, dinner: 0.2 }, snack: { afternoon: 0.3 } }, name: '写字楼', emoji: '🏢', color: '#5a8fa8',
     pop: { morning: { office: 60 }, lunch: { office: 165 }, afternoon: { office: 45 }, dinner: { office: 70 }, night: { office: 25, nightowl: 10 } },
     clues: ['大堂立着牌子：外卖请放一楼外卖柜', '十二点电梯口排长队，有人拿着饭盒下楼', '晚上九点还有半栋楼亮着灯'],
   },
@@ -25,12 +25,12 @@ export const POI = {
     clues: ['门口小黑板写着：本周三广场舞比赛', '大妈们一边买菜一边比价，声音很大', '楼下停满电动车，看起来住得很满'],
   },
   school: {
-    name: '大学东门', emoji: '🏫', color: '#7a5ac8',
+    outside: { meal: { morning: 0.3, lunch: 0.5, dinner: 0.4 }, snack: { afternoon: 0.3 } }, name: '大学东门', emoji: '🏫', color: '#7a5ac8',
     pop: { morning: { student: 85 }, lunch: { student: 70 }, afternoon: { student: 80 }, dinner: { student: 100 }, night: { student: 70, nightowl: 20 } },
     clues: ['公告栏贴着：期末考试周第 3 周开始', '学生三五成群，手里几乎都拿着饮料', '晚上十点后校门口还有不少人'],
   },
   market: {
-    name: '菜市场', emoji: '🥬', color: '#5aa85a',
+    outside: { meal: { morning: 0.25 } }, name: '菜市场', emoji: '🥬', color: '#5aa85a',
     pop: { morning: { auntie: 120, worker: 15 }, lunch: { auntie: 25 }, afternoon: { auntie: 20 }, dinner: { auntie: 40 }, night: {} },
     clues: ['早上七点最热闹，菜价比超市便宜两成', '猪肉摊老板说今年猪价比去年低', '十点以后人就散了'],
   },
@@ -40,12 +40,12 @@ export const POI = {
     clues: ['招牌写着"通宵 15 元"', '凌晨还有人出来抽烟、买吃的', '门口有人喊："老板，泡面卖完了！"'],
   },
   nightmarket: {
-    name: '夜市街', emoji: '🏮', color: '#d04040',
+    outside: { meal: { dinner: 0.6, night: 1.0 }, snack: { dinner: 0.4, night: 0.6 } }, name: '夜市街', emoji: '🏮', color: '#d04040',
     pop: { morning: {}, lunch: {}, afternoon: { nightowl: 10 }, dinner: { nightowl: 50, auntie: 20, student: 20 }, night: { nightowl: 150, student: 40, worker: 20 } },
     clues: ['白天冷冷清清，晚上七点后突然热闹', '摊位挤成一排，烟火气很重', '有人说这条街每年都有两次"整治"'],
   },
   factory: {
-    name: '电子厂', emoji: '🏭', color: '#6a7a8a',
+    outside: { meal: { lunch: 0.15, dinner: 0.1 } }, name: '电子厂', emoji: '🏭', color: '#6a7a8a',
     pop: { morning: { worker: 60 }, lunch: { worker: 70 }, afternoon: {}, dinner: { worker: 80 }, night: { worker: 45 } },
     clues: ['厂门口贴着"招普工 包吃住"——食堂据说很难吃', '晚上八点有一拨人下班，凌晨还有一拨', '门卫说：三班倒，夜班的人最饿'],
   },
@@ -159,4 +159,14 @@ export function slotShares(passers) {
 // 工地线索里的竣工日期
 export function siteClue(spot) {
   return spot.siteEndDay ? `围挡公示牌：主体结构预计第 ${spot.siteEndDay} 天完工，届时大部分工人撤场` : null;
+}
+
+// 附近的"别的选择"（食堂、夜市同行、外卖）：让外部选项更有吸引力。返回 {kind:{slot:加成}}
+export function outsideAdj(spot) {
+  const out = { meal: {}, snack: {} };
+  for (const p of spot.pois) {
+    const o = POI[p.id].outside; if (!o) continue;
+    for (const kind of Object.keys(o)) for (const [t, v] of Object.entries(o[kind])) out[kind][t] = Math.min(1.2, (out[kind][t] || 0) + v * p.scale);
+  }
+  return out;
 }

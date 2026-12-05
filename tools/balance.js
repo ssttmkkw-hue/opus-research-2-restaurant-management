@@ -11,7 +11,8 @@ const DETAIL = args.includes('--detail');
 
 export const STRATS = {
   baseline: { priceMult: 1.0, quality: 1, portion: 1, adaptStock: true, hire: true },
-  lowprice: { priceMult: 0.78, quality: 1, portion: 2, adaptStock: true, hire: true },
+  lowprice: { priceMult: 0.85, quality: 1, portion: 1, adaptStock: true, hire: true },
+  pricewar: { priceMult: 0.72, quality: 1, portion: 2, adaptStock: true, hire: true },
   premium: { priceMult: 1.25, quality: 2, portion: 1, adaptStock: true, hire: true },
   cheapskate: { priceMult: 0.85, quality: 0, portion: 1, adaptStock: true, hire: false },
   expander: { priceMult: 1.0, quality: 1, portion: 1, adaptStock: true, hire: true, shopDay: 4, decorDay: 6, potDay: 5 },
@@ -50,11 +51,8 @@ export function botPlay(seed, spotIdx, cat, strat, opts = {}) {
       const want = last.served + last.lostSoldOut * 0.9;
       plan.stock = Math.max(20, Math.round(want * 1.08));
     }
-    if (st.smart && last) {
-      // 只开实际有销量的时段（关掉每份不到 6 人的时段）
-      for (const t of SLOT_IDS) if (plan.slots[t] && (last.slots[t]?.served || 0) < 6 && s.day > 3) plan.slots[t] = false;
-      if (s.fatigue > 8 && s.outlet.staff < 1 && s.cash > 3000) G.applyUpgrade(s, 'hire');
-    }
+    if (st.smart && (s.day <= 1 || s.day % 3 === 1)) plan = { ...plan, ...optimizePlan(s, plan) };
+    if (st.smart && s.fatigue > 7 && s.outlet.staff < 1 && s.cash > 3000) G.applyUpgrade(s, 'hire');
     if (s.fatigue > 9 && !st.hire) plan.rest = s.day % 7 === 0; else plan.rest = false;
     plan.slots = { ...plan.slots };
     const rec = G.runDay(s, plan);
@@ -75,6 +73,30 @@ export function botPlay(seed, spotIdx, cat, strat, opts = {}) {
     }
   }
   return { s, log, nw: G.netWorth(s) - (s.debtFamily || 0), broke: s.phase === 'broke' };
+}
+
+// "会算账的玩家"：用引擎的期望值预估（玩家在界面里也能看到同样的保本线/预估）搜索价格、食材、时段
+function optimizePlan(s, plan) {
+  const C = CATEGORIES[s.category];
+  const evalP = p => {
+    const f = G.forecast(s, { ...p, stock: 9999 });
+    const uc = G.unitCost(s, p);
+    const be = G.breakEvenInfo(s, p);
+    return f.res.revenue + f.res.addonRevenue - f.res.served * uc - (be.fixed || 0) + f.res.avgSat * 40; // 小幅看重满意度（口碑/熟客的长期价值）
+  };
+  let best = { ...plan }, bestV = evalP(best);
+  for (const pm of [0.8, 0.9, 1, 1.1, 1.2, 1.35]) for (const q of [1, 2]) {
+    const p = { ...best, price: Math.round(C.ref * pm / C.priceStep) * C.priceStep, quality: q };
+    const v = evalP(p); if (v > bestV) { best = p; bestV = v; }
+  }
+  for (const t of SLOT_IDS) {
+    const p = { ...best, slots: { ...best.slots, [t]: !best.slots[t] } };
+    if (!SLOT_IDS.some(x => p.slots[x])) continue;
+    const hours = SLOT_IDS.filter(x => p.slots[x]).length;
+    if (hours > 3) continue;
+    const v = evalP(p); if (v > bestV + 20) { best = p; bestV = v; }
+  }
+  return { price: best.price, quality: best.quality, slots: best.slots };
 }
 
 function pickPolicy(strat, evId, choiceId) {

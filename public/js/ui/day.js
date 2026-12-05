@@ -17,7 +17,7 @@ export function topbar() {
   const regs = r0(G.sumRegulars(S.regulars));
   const stamina = Math.max(0, 12 - S.fatigue);
   return `<div class="topbar">
-    <span class="day">第 ${S.day}/${S.maxDays} 天</span><span class="stat">${G.DOW_NAMES[G.dayOfWeek(S.day)]} ${WNAME(S.today?.weather || 'sunny').icon}</span>
+    <span class="day">第${S.day}天<small>/${S.maxDays}</small></span><span class="stat">${G.DOW_NAMES[G.dayOfWeek(S.day)]}${WNAME(S.today?.weather || 'sunny').icon}</span>
     <span class="stat cash">💰 ${yuan(S.cash)}</span>
     <span class="stat">⭐${r0(S.rep)}</span><span class="stat">👥${regs}</span><span class="stat" title="体力">${stamina <= 3 ? '🥵' : '💪'}${r0(stamina)}</span>
     <button class="menu" data-act="menu">☰</button>
@@ -29,15 +29,17 @@ function draft() {
   if (!App.ui.plan || App.ui.planDay !== S.day) {
     App.ui.plan = { ...S.plan, slots: { ...S.plan.slots } };
     App.ui.planDay = S.day;
-    const last = S.history.at(-1);
-    if (last && !last.closed) App.ui.plan.stock = Math.max(10, r0((last.served + last.lostSoldOut) * 1.05));
-    if (!last) { const f = G.forecast(S, { ...App.ui.plan, stock: 9999 }); App.ui.plan.stock = Math.max(20, Math.round(f.res.served / 5) * 5); App.ui.firstHint = r0(f.res.served); }
+    const last = lastOpen(S);
+    if (last) App.ui.plan.stock = stockSuggest(last);
+    else { const f = G.forecast(S, { ...App.ui.plan, stock: 9999 }); App.ui.plan.stock = Math.max(20, Math.round(f.res.served * 1.15 / 5) * 5); App.ui.firstHint = r0(f.res.served); }
   }
   // 错峰协议锁定
   for (const r of S.rivals) if (r.truce && !r.closed) App.ui.plan.slots[r.truce.playerGivesUp] = false;
   return App.ui.plan;
 }
 
+const lastOpen = S => S.history.slice().reverse().find(h => !h.closed);
+const stockSuggest = h => Math.max(10, r0((h.served + h.lostSoldOut) * 1.05));
 // ——— 备战 ———
 export function renderMorning() {
   const S = App.S;
@@ -80,12 +82,12 @@ export function renderMorning() {
         const ys = last?.slots?.[t.id]; const fit = C.slotFit[t.id];
         return `<button class="chip ${p.slots[t.id] ? 'on' : ''} ${lk ? 'lock' : ''}" data-act="slot" data-t="${t.id}" ${lk ? 'disabled' : ''}>${t.icon}${t.name}${lk ? '🔒' : ''}${ys ? ` · ${r0(ys.served)}` : fit < 0.3 ? ' · 冷' : ''}</button>`;
       }).join('')}</div>
-      <div class="muted small" style="margin-top:3px">预计今天工作 ${hoursOf(S, p)} 小时 · 体力 ${r0(Math.max(0, 12 - S.fatigue))}/12${S.fatigue >= 8 ? ' <b class="bad">快累垮了！歇一天或雇个帮工</b>' : ''}</div></div>
+      <div class="muted small" style="margin-top:3px">预计今天劳累 ${hoursOf(S, p)} 小时${p.slots.night ? '（熬夜按 1.4 倍算）' : ''} · 体力 ${r0(Math.max(0, 12 - S.fatigue))}/12${S.fatigue >= 8 ? ' <b class="bad">快累垮了！歇一天或雇个帮工</b>' : ''}</div></div>
     <div class="ctrl">
       <div class="row between"><span class="lbl">📦 备货<small>库存 ${r0(S.inventory.units)} 份${S.inventory.units && C.premade ? '（隔夜货，口感差）' : ''}</small></span>
         <div class="stepper"><button data-act="stock" data-d="-10">−</button><div class="val">${p.stock}<small>份</small></div><button data-act="stock" data-d="10">+</button></div></div>
       <div class="row wrap" style="margin-top:4px;gap:6px">
-        ${last ? `<button class="chip" data-act="stock-set" data-v="${r0((last.served + last.lostSoldOut) * 1.05)}">按昨天来客 ${r0(last.served + last.lostSoldOut)}</button>` : ''}
+        ${lastOpen(S) ? `<button class="chip" data-act="stock-set" data-v="${stockSuggest(lastOpen(S))}">按${lastOpen(S) === last ? '昨天' : `第${lastOpen(S).day}天`}来客 ${r0(lastOpen(S).served + lastOpen(S).lostSoldOut)}</button>` : ''}
         ${App.ui.firstHint && !last ? `<span class="muted small">实哥粗估头一天能卖 ${App.ui.firstHint} 份上下（±30%）</span>` : ''}
         <button class="chip" data-act="stock" data-d="-50">−50</button><button class="chip" data-act="stock" data-d="50">+50</button>
       </div>
@@ -115,7 +117,7 @@ export function liveReady(S) { return S.day >= 4 && (!S.lastLiveDay || S.day - S
 
 function hoursOf(S, p) {
   const C = CATEGORIES[S.category];
-  return SLOT_IDS.filter(t => p.slots[t]).reduce((a, t) => a + SLOTS.find(s => s.id === t).hours, 0) + (C.premade ? 2 : 1);
+  return +(SLOT_IDS.filter(t => p.slots[t]).reduce((a, t) => a + SLOTS.find(s => s.id === t).hours * (t === 'night' ? 1.4 : 1), 0) + (C.premade ? 2 : 1)).toFixed(1);
 }
 
 function eventCard(ev) {

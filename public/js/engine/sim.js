@@ -9,13 +9,13 @@ export const NEED = {
     lunch:     { worker: 0.92, office: 0.75, student: 0.6, auntie: 0.3, commuter: 0.35, nightowl: 0.4 },
     afternoon: { worker: 0.06, office: 0.06, student: 0.12, auntie: 0.06, commuter: 0.08, nightowl: 0.1 },
     dinner:    { worker: 0.78, office: 0.45, student: 0.5, auntie: 0.3, commuter: 0.35, nightowl: 0.5 },
-    night:     { worker: 0.3, office: 0.15, student: 0.3, auntie: 0.02, commuter: 0.1, nightowl: 0.6 },
+    night:     { worker: 0.3, office: 0.15, student: 0.25, auntie: 0.02, commuter: 0.1, nightowl: 0.5 },
   },
   snack: {
     morning:   { worker: 0.03, office: 0.12, student: 0.1, auntie: 0.02, commuter: 0.08, nightowl: 0 },
-    lunch:     { worker: 0.05, office: 0.32, student: 0.35, auntie: 0.03, commuter: 0.08, nightowl: 0.2 },
-    afternoon: { worker: 0.08, office: 0.35, student: 0.45, auntie: 0.06, commuter: 0.12, nightowl: 0.3 },
-    dinner:    { worker: 0.05, office: 0.2, student: 0.3, auntie: 0.03, commuter: 0.1, nightowl: 0.25 },
+    lunch:     { worker: 0.05, office: 0.38, student: 0.42, auntie: 0.03, commuter: 0.08, nightowl: 0.2 },
+    afternoon: { worker: 0.08, office: 0.45, student: 0.55, auntie: 0.06, commuter: 0.12, nightowl: 0.3 },
+    dinner:    { worker: 0.05, office: 0.25, student: 0.38, auntie: 0.03, commuter: 0.1, nightowl: 0.25 },
     night:     { worker: 0.05, office: 0.1, student: 0.3, auntie: 0.01, commuter: 0.05, nightowl: 0.3 },
   },
 };
@@ -38,7 +38,8 @@ export function utilityParts(seller, segId, slotId, wait) {
     fit: Math.log(Math.max(0.005, fit)),
     quality: seg.aq * (q.taste + (seller.tastePenalty || 0) + (seller.perceived || 0)) * 0.9,
     rep: seg.aq * ((seller.rep - 50) / 50) * 0.55,
-    price: -seg.bp * (relPrice - 1),
+    // 两层价格感：和同品类行情比（贵不贵），和自己的心理价位比（吃不吃得起）
+    price: -seg.bp * (relPrice - 1) - seg.bp * 0.5 * Math.max(0, Math.log(price / (cat.kind === 'snack' ? seg.snackBudget : seg.budget))),
     wait: -seg.bw * wait * (1 - (seller.waitPerceived || 0)),
     portion: seg.port * cat.portionMatters * p.val * 0.35,
     bonus: (seller.utilBonus?.[segId] || 0) + (seller.utilBonusAll || 0),
@@ -121,7 +122,8 @@ export function simulateDay(market, sellers, rng) {
             regBy[s.id] = want * keep; regTotal += want * keep;
           }
           const anon = Math.max(0, pool - regTotal);
-          let denom = Math.exp(OUTSIDE_U[kind]);
+          const outU = OUTSIDE_U[kind] + (market.outsideAdj?.[kind]?.[t] || 0);
+          let denom = Math.exp(outU);
           const w = {};
           for (const s of open) {
             const u = utilityParts(s, g, t, waits[s.id]).total;
@@ -132,7 +134,7 @@ export function simulateDay(market, sellers, rng) {
             const d = anon * w[s.id] / denom + (regBy[s.id] || 0);
             dem[s.id] += d; segDem[s.id][g] = { d, reg: regBy[s.id] || 0 };
           }
-          outside += anon * Math.exp(OUTSIDE_U[kind]) / denom;
+          outside += anon * Math.exp(outU) / denom;
         }
         // 用需求更新等待时间（阻尼）
         for (const s of open) {
@@ -146,7 +148,7 @@ export function simulateDay(market, sellers, rng) {
         const r = res[s.id];
         const mu = serviceRate(s);
         const rainM = market.rainFactor?.[s.id] ?? 1;
-        let demand = dem[s.id] * rainM * (s.demandMult || 1);
+        let demand = dem[s.id] * rainM * (s.demandMult || 1) * (s.slotMult?.[t] ?? 1);
         if (rng) demand = rng.count(demand);
         const cap = mu * slot.hours * 0.78;
         const afterQueue = Math.min(demand, cap);

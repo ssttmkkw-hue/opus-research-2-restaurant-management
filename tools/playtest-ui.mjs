@@ -7,6 +7,7 @@ import fs from 'node:fs';
 const seed = process.argv[2] || 'ui-test-1';
 const out = process.argv[3] || 'playtest-output';
 const strat = process.argv[4] || 'normal';
+const catPick = process.argv[5] || 'zhujiao';
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ ...devices['iPhone 13'] });
@@ -35,13 +36,13 @@ for (const t of ['morning', 'lunch', 'night']) {
   if (bb && bb.x > 0 && bb.x < 390) { await page.mouse.click(bb.x + 10, bb.y + 10); await page.waitForTimeout(150); }
 }
 await shot('01-scout');
-await click('[data-act="cat"][data-c="zhujiao"]');
+await click(`[data-act="cat"][data-c="${catPick}"]`);
 await click('[data-act="scout-diag"]');
 await page.waitForTimeout(3500);
 await shot('02-scout-live');
 await page.click('[data-close]');
 await click('[data-act="open-shop"]');
-let day = 0, guard = 0;
+let day = 0, guard = 0, lastDay = -1, same = 0;
 while (guard++ < 400) {
   const scr = await page.evaluate(() => document.getElementById('app').dataset.screen);
   if (scr === 'ending') break;
@@ -53,6 +54,7 @@ while (guard++ < 400) {
   }
   if (scr === 'morning') {
     day = await page.evaluate(() => window.__game.App.S.day);
+    if (day === lastDay) { if (++same > 12) { errors.push('stuck in morning day ' + day); await shot('stuck'); break; } } else { same = 0; lastDay = day; }
     if (day === 1) await shot('03-morning-d1');
     const ev = page.locator('[data-act="ev-choice"]');
     if (await ev.count()) {

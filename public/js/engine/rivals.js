@@ -14,12 +14,12 @@ export const ARCHETYPES = {
     motto: '火候到了，价钱自然就到了', aggression: 0.1, stubborn: 0.9, coop: 0.6,
   },
   influencer: {
-    id: 'influencer', names: ['Kiki', 'Coco', '小鹿'], title: '网红营销派', emoji: '🤳',
+    id: 'influencer', names: ['糖糖', '朵朵', '小鹿'], title: '网红营销派', emoji: '🤳',
     priceMult: 1.3, quality: 1, portion: 0, staff: 1, costEff: 1.05, cash: 16000, rep: 52, aw: 0.7,
     motto: '先出片，再出餐', aggression: 0.5, stubborn: 0.3, coop: 0.5, marketing: true,
   },
   chain: {
-    id: 'chain', names: ['宇宙第一{c}', '鲜到家{c}', '一品{c}'], title: '连锁品牌', emoji: '🏪',
+    id: 'chain', names: ['宇宙第一{c}', '巷口满分{c}', '一品{c}'], title: '连锁品牌', emoji: '🏪',
     priceMult: 1.0, quality: 1, portion: 1, staff: 2, costEff: 0.88, cash: 22000, rep: 58, aw: 0.95, rentMult: 3.0,
     motto: '标准化，就是不出错也不出彩', aggression: 0.5, stubborn: 0.5, coop: 0.2, kpiDays: 8,
   },
@@ -61,7 +61,7 @@ export function makeRival(typeId, cat, spot, rng, usedNames = new Set(), idx = 0
     id: 'r' + idx + '_' + typeId, type: typeId, name, cat, emoji: a.emoji, title: a.title, motto: a.motto,
     price, basePrice: price, quality: a.quality, portion: a.portion, staff: a.staff, capMult: 1,
     costEff: a.costEff, cash: a.cash, rep: a.rep, awareness: a.aw, slots,
-    fixed: Math.round((a.rentMult ? spot.shopRent * 0.6 * a.rentMult / 3 + 80 : spot.stallFee + 20) + a.staff * (a.rentMult ? 150 : 90)),
+    fixed: Math.round((a.rentMult ? spot.shopRent * 0.6 * a.rentMult / 3 + 80 : spot.stallFee + 20) + a.staff * (a.rentMult ? 150 : 90) + (CATEGORIES[cat].overhead || 0)),
     regulars: {}, history: [], promo: null, closed: false, lossStreak: 0, mood: 'normal',
     trust: 0, truce: null, stockMult: 1.05, lastAction: null, expanded: false,
   };

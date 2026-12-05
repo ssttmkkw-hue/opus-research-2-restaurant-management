@@ -1,7 +1,7 @@
 // 游戏核心：状态、每日流程、账本结算。所有经营结果由这里的规则决定，AI 不能改账。
 import { Rng } from './rng.js';
 import { SLOTS, SLOT_IDS, SEGMENTS, SEGMENT_IDS, CATEGORIES, QUALITY, PORTION, FORMATS, WAGE, START_CASH, MAX_DAYS } from './data.js';
-import { SPOT_TEMPLATES, makeSpot, spotPassers, slotShares, NICHES } from './locations.js';
+import { SPOT_TEMPLATES, makeSpot, spotPassers, slotShares, NICHES, outsideAdj } from './locations.js';
 import { simulateDay, NEED, explainGap } from './sim.js';
 import { generateRivals, decideRival, applyRivalAction, rivalUnitCost, roundPrice, legalRivalActions, makeRival, ARCHETYPES } from './rivals.js';
 import { aggregatePolicies, nicheDemand, compileProposal } from './policies.js';
@@ -64,7 +64,12 @@ export function setupBusiness(state, spotIdx, catId) {
 
 export function defaultPlan(state) {
   const cat = CATEGORIES[state.category];
-  const slots = Object.fromEntries(SLOT_IDS.map(t => [t, (cat.slotFit[t] || 0) >= 0.85]));
+  // 默认开最对路的时段：适配度 ≥0.75 的全开；不足两个时补一个 ≥0.5 的
+  const slots = Object.fromEntries(SLOT_IDS.map(t => [t, (cat.slotFit[t] || 0) >= 0.75]));
+  if (Object.values(slots).filter(Boolean).length < 2) {
+    const next = SLOT_IDS.filter(t => !slots[t] && cat.slotFit[t] >= 0.5).sort((a, b) => cat.slotFit[b] - cat.slotFit[a])[0];
+    if (next) slots[next] = true;
+  }
   return { price: cat.ref, quality: 1, portion: 1, stock: 60, slots, addon: true, leftover: 'carry', rest: false };
 }
 
@@ -191,7 +196,7 @@ export function buildMarket(state, day, offers, weatherId) {
     } else rainFactor[o.id] = W.shop * 0.95; // 对手大多有固定门面或雨棚
     if (CATEGORIES[o.cat].kind === 'snack') rainFactor[o.id] *= W.snack;
   }
-  return { passers: pass, slotShare: slotShares(pass), rainFactor, niches: [] };
+  return { passers: pass, slotShare: slotShares(pass), rainFactor, niches: [], outsideAdj: outsideAdj(state.spot) };
 }
 
 // 期望值预估（无随机），用于"预计"与提案评估
@@ -246,6 +251,12 @@ export function runDay(state, planIn) {
 
   // 2. 市场
   const me = playerOffer(state, planUsed, agg);
+  // 露天烧烤的烟：街道越严，越容易被投诉提前收摊（门面有排烟，不受影响）
+  if (!closed && C.id === 'shaokao' && plan.slots.night && state.outlet.format === 'stall' && rng.chance(0.04 + state.spot.strictness * 0.14)) {
+    me.slotMult = { night: 0.45 };
+    today.notes.push('🚨 楼上住户投诉油烟，城管让你十点前收摊——夜宵只做了半场');
+    today.smoke = true;
+  }
   const rivalsOpen = state.rivals.filter(r => !r.closed);
   const offers = [me, ...rivalsOpen.map(r => rivalOffer(state, r))];
   const market = buildMarket(state, state.day, offers, today.weather);
@@ -303,7 +314,7 @@ export function runDay(state, planIn) {
   const F = FORMATS[state.outlet.format];
   const openSlots = closed ? 0 : SLOT_IDS.filter(t => plan.slots[t]).length;
   const fee = state.outlet.format === 'shop' ? state.spot.shopRent : state.spot.stallFee;
-  const util = closed ? 0 : F.baseUtil + F.utilPerSlot * openSlots;
+  const util = closed ? 0 : F.baseUtil + F.utilPerSlot * openSlots + (C.overhead || 0);
   const wages = state.outlet.staff * WAGE;
   const interest = state.debt * 0.001;
   const extraFees = state.mods.fees.filter(f => !f.until || f.until >= state.day);
@@ -363,13 +374,14 @@ export function runDay(state, planIn) {
     state.flags.membershipJoined = true;
     const joiners = sumRegulars(state.regulars) * agg.membership.joinRate;
     const dep = joiners * agg.membership.deposit;
-    state.prepaid += dep; state.cash += dep;
+    state.prepaid += dep; receive(state, dep, 'prepaid', '会员预存');
     today.notes.push(`💳 ${r0(joiners)} 位熟客办了会员，预收 ${r0(dep)} 元（这是欠顾客的，不是赚的）`);
   }
   state.rep = Math.max(0, Math.min(100, state.rep));
 
   // 8. 体力
-  const hours = closed ? 0 : SLOT_IDS.filter(t => plan.slots[t]).reduce((a, t) => a + SLOTS.find(s => s.id === t).hours, 0) + (C.premade ? 2 : 1);
+  // 夜宵时段更伤身（熬夜系数 1.4）
+  const hours = closed ? 0 : SLOT_IDS.filter(t => plan.slots[t]).reduce((a, t) => a + SLOTS.find(s => s.id === t).hours * (t === 'night' ? 1.4 : 1), 0) + (C.premade ? 2 : 1);
   const load = hours * (1 - 0.18 * state.outlet.staff);
   state.fatigue = Math.max(0, state.fatigue + (closed ? -6 : load - 10.5));
 
@@ -385,7 +397,7 @@ export function runDay(state, planIn) {
     slots: R.slots, bySeg: R.bySeg, toRivals, nicheServed: R.nicheServed,
     revenue: revenue, addonRev: addonRev + extraAddon, clearRev, totalRev, cogs, wasteCost, waste, carry, clearSold, donated, purchase, unitCost: uc,
     addonCost: addonCost + extraAddonCost, policyVar, commission, packing, fee, util, wages, policyDaily: agg.daily, interest, feesTotal, fixed,
-    profit, cashIn, cashOut: cashOut + purchase, cash: state.cash, cashStart: L.cash0, prepaidUse,
+    profit, cashIn, cashOut: cashOut + purchase - fromCredit, cash: state.cash, cashStart: L.cash0, prepaidUse,
     repBefore, rep: state.rep, awareness: state.awareness, regulars: sumRegulars(state.regulars), regBefore, regDelta, complaints: complaintsToday,
     fatigue: state.fatigue, rivalNews, notes: today.notes.slice(), breakEven: breakEvenInfo(state, plan),
   };
@@ -501,7 +513,7 @@ export function breakEvenInfo(state, plan = state.plan) {
   const F = FORMATS[state.outlet.format];
   const openSlots = SLOT_IDS.filter(t => plan.slots[t]).length;
   const fee = state.outlet.format === 'shop' ? state.spot.shopRent : state.spot.stallFee;
-  const fixed = fee + F.baseUtil + F.utilPerSlot * openSlots + state.outlet.staff * WAGE + state.debt * 0.001 + aggregatePolicies(state, state.day).daily;
+  const fixed = fee + F.baseUtil + F.utilPerSlot * openSlots + (CATEGORIES[state.category].overhead || 0) + state.outlet.staff * WAGE + state.debt * 0.001 + aggregatePolicies(state, state.day).daily;
   return { unitCost: uc, margin, fixed, units: margin > 0 ? Math.ceil(fixed / margin) : Infinity, grossPct: plan.price > 0 ? margin / plan.price : 0 };
 }
 
@@ -545,13 +557,13 @@ export function applyUpgrade(state, id) {
 export function borrow(state, amount) {
   amount = Math.max(0, Math.min(30000 - state.debt, Math.round(amount)));
   if (!amount) return { ok: false, msg: '借不到了（网贷额度 3 万）' };
-  state.debt += amount; state.cash += amount;
+  state.debt += amount; receive(state, amount, 'loan', '网贷到账');
   state.story.push({ day: state.day, type: 'loan', text: `借了 ${amount} 元网贷（日息千分之一）` });
   return { ok: true, msg: `到账 ${amount} 元。日息千分之一，年化约 36%。` };
 }
 export function repay(state, amount) {
   amount = Math.max(0, Math.min(state.debt, state.cash, Math.round(amount)));
-  state.debt -= amount; state.cash -= amount;
+  state.debt -= amount; pay(state, amount, 'repay', '还网贷');
   return { ok: amount > 0, msg: amount ? `还了 ${amount} 元` : '没钱可还' };
 }
 
