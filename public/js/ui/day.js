@@ -316,7 +316,7 @@ export function renderVisit() {
   <div class="card">
     <div class="npc-head"><div class="npc-ava">${n.emoji}</div><div class="grow"><b>${n.name}</b> <span class="muted small">${esc(n.title)}</span>
       <div class="row"><span class="muted small">信任</span><div class="trust ${trust < 0 ? 'neg' : ''}"><i style="width:${Math.abs(trust)}%"></i></div><span class="small">${r0(trust)}</span></div></div></div>
-    ${st.memory.length ? `<div class="memory">🧠 他记得：${st.memory.slice(-3).map(m => `第${m.day}天${esc(m.text)}`).join('；')}</div>` : `<div class="memory">第一次来。</div>`}
+    ${st.memory.length ? `<div class="memory">🧠 ${n.name}记得：${st.memory.slice(-3).map(m => `第${m.day}天${esc(m.text)}`).join('；')}</div>` : `<div class="memory">第一次来。</div>`}
     <div class="muted small" style="margin-top:6px">今天的真实体验（引擎计算）：${v.exp.facts.map(esc).join('；')}</div>
     ${v.line ? `<div class="say">${esc(v.line)} ${srcTag(v.lineSrc)}</div>` : `<div class="say muted"><span class="spinner"></span> ${n.name}正在说话……</div>`}
     ${v.chat.map(m => `<div class="${m.me ? 'me-say' : 'say'}">${esc(m.text)}${m.src ? ' ' + srcTag(m.src) : ''}</div>`).join('')}
@@ -326,7 +326,7 @@ export function renderVisit() {
       <div class="muted small">${useAI() ? 'AI 会理解你的话，并把承诺变成真实执行的规则（会记账、会被记住）。' : '本地模拟只能理解"行/不行/只给你"等简单意思。'}</div>` : ''}
     `}
   </div>
-  <div class="dock"><button class="btn grow big" data-act="visit-done" ${v.result || v.req.type === 'chat' ? '' : 'disabled'}>${v.result || v.req.type === 'chat' ? '收摊算账 →' : '先回应他'}</button></div>`;
+  <div class="dock"><button class="btn grow big" data-act="visit-done" ${v.result || v.req.type === 'chat' ? '' : 'disabled'}>${v.result || v.req.type === 'chat' ? '收摊算账 →' : `先回应${n.name}`}</button></div>`;
 }
 
 function ensureVisit() {

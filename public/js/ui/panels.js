@@ -182,7 +182,9 @@ export async function openLive(opts = {}) {
     }
     L.busy = false;
     for (const t of lines) { L.lines.push({ text: t, src: r.source }); L.chat.push({ role: 'host', text: t }); paint(); await sleep(lines.length > 2 ? 650 : 250); }
-    L.sugg = (r.suggestions || []).slice(0, 3);
+    const okNum = t => r.source !== 'ai' || validateNumbers(t, facts).ok;
+    L.sugg = (r.suggestions || []).filter(okNum).slice(0, 3);
+    if (r.danmaku) r.danmaku = r.danmaku.filter(okNum);
     paint();
     shoot((r.danmaku && r.danmaku.length ? r.danmaku : (diag ? localDanmaku(diag) : ['转一圈！', '实哥上线'])).slice(0, 10));
   };

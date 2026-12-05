@@ -92,12 +92,12 @@ export function visitExperience(state, npcId, rec) {
   const facts = [];
   facts.push(`售价 ${plan.price} 元（参考价 ${C.ref}）`);
   facts.push(`食材：${QUALITY[plan.quality].name}，份量：${PORTION[plan.portion].name}`);
-  facts.push(`他来的时段平均等了 ${wait.toFixed(1)} 分钟`);
-  if (soldOut) { facts.push('他来的时候已经卖完了'); sat = 0.2; }
+  facts.push(`来的时段平均等了 ${wait.toFixed(1)} 分钟`);
+  if (soldOut) { facts.push('来的时候已经卖完了'); sat = 0.2; }
   if (rec.complaints > 0) facts.push(`最近有 ${rec.complaints} 起烧心投诉在街坊里传`);
   const st = state.npcs[npcId];
   const broken = st.promises.filter(p => p.broken && !p.confronted);
-  if (broken.length) { facts.push(`老板之前答应他"${broken[0].text}"，但没做到`); sat -= 0.2; }
+  if (broken.length) { facts.push(`老板之前答应过"${broken[0].text}"，但没做到`); sat -= 0.2; }
   const kept = st.promises.filter(p => !p.broken && p.active);
   if (kept.length) facts.push(`老板答应的"${kept[0].text}"一直做到了`);
   return { npcId, day: state.day, sat: Math.max(0, Math.min(1, sat)), soldOut, wait, rel, facts, mood: sat > 0.66 ? 'happy' : sat > 0.48 ? 'ok' : 'unhappy' };
@@ -149,7 +149,7 @@ export function requestOptions(state, npcId, req) {
   const segName = SEGMENTS[n.seg].name;
   switch (req.type) {
     case 'free_refill': return [{ id: 'yes_all', label: `行！以后${segName}饭管够`, hint: '所有工友多吃约 22% 料钱，更满意更爱来' }, { id: 'yes_him', label: '你来就给你多打点', hint: '只对老张，几乎不花钱' }, { id: 'no', label: '小本生意，加不了', hint: '' }];
-    case 'discount': return [{ id: 'yes_seg', label: `给${segName}打九折`, hint: '少收 10%' }, { id: 'yes_him', label: '你的给你抹个零', hint: '只对他' }, { id: 'no', label: '价钱实在，不能再少了', hint: '' }];
+    case 'discount': return [{ id: 'yes_seg', label: `给${segName}打九折`, hint: '少收 10%' }, { id: 'yes_him', label: '你的给你抹个零', hint: `只对${n.name}` }, { id: 'no', label: '价钱实在，不能再少了', hint: '' }];
     case 'credit': return [{ id: 'yes', label: '行，记账', hint: '月底收钱，有坏账风险' }, { id: 'no', label: '小本生意不赊账', hint: '' }];
     case 'bring': return [{ id: 'yes', label: '欢迎欢迎！', hint: '' }];
     case 'service': return [{ id: 'yes', label: '搞个微信预订+叫号（200 元）', hint: '排队焦虑降低' }, { id: 'no', label: '忙不过来，你早点来吧', hint: '' }];
@@ -255,7 +255,7 @@ export function applyResponse(state, npcId, req, optionId, exp, rng, custom = nu
     case 'confront': {
       const p = st.promises.find(x => x.id === req.promiseId); if (p) p.confronted = true;
       if (optionId === 'apologize') { G.pay(state, Math.round(state.plan.price), 'event', '赔罪'); trustD += 15; text = `${n.name}哼了一声：「下不为例。」`; remember(st, day, 'apology', '老板为失信道了歉'); }
-      else { trustD -= 15; text = `${n.name}：「成本高就能说话不算话？」他转身走了。`; remember(st, day, 'disappointed', '老板失信还找借口'); }
+      else { trustD -= 15; text = `${n.name}：「成本高就能说话不算话？」说完转身就走了。`; remember(st, day, 'disappointed', '老板失信还找借口'); }
       break;
     }
     case 'influencer': {

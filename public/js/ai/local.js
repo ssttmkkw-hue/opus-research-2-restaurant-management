@@ -40,7 +40,7 @@ export function npcOpen({ npcId, exp, req, memory }) {
   const lastPromise = [...memory].reverse().find(m => m.type === 'promise');
   const lastBad = [...memory].reverse().find(m => ['broken', 'missed', 'disappointed'].includes(m.type));
   if (exp.soldOut) line = `我专门过来，又卖完了！`;
-  else if (lastBad && req.type !== 'confront' && seed % 2 === 0) line += `（他还记得上次：${lastBad.text}）`;
+  else if (lastBad && req.type !== 'confront' && seed % 2 === 0) line += `（还记得上次：${lastBad.text}）`;
   else if (lastPromise && seed % 3 === 0) line += `你说的"${lastPromise.text.replace('老板答应', '').replace('老板', '')}"，我可记着呢。`;
   if (req.text) line += ' ' + req.text;
   return { line, source: 'local' };
