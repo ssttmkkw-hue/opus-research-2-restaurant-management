@@ -244,3 +244,7 @@ textarea { resize: vertical; min-height: 70px; }
 .title-screen input.seed { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line); font-size: 15px; margin-top: 8px; }
 .ai-status { font-size: 12.5px; margin-top: 14px; color: var(--ink2); }
 .fbar .bar.pool { background: #c9b79c; } .fbar .bar.mine { background: #7aa7d8; } .fbar .bar.other { background: #d8d0c4; }
+.bldg.back { opacity: .55; filter: saturate(.6); z-index: 0; box-shadow: none; }
+.bldg.back .win { inset: 10px 6px 6px; opacity: .35; }
+.bldg.tap { z-index: 1; }
+.prop { position: absolute; bottom: 33%; font-size: 18px; z-index: 1; pointer-events: none; }

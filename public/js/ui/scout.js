@@ -68,22 +68,37 @@ function rivalDirs(spot) {
   return spot.rivals.map((r, i) => DIRS[(i * 2 + 1) % 4]);
 }
 
+// 背景楼（不可点）：每个方向随机几栋，让街景有纵深
+const FILLER = ['#8a7f73', '#9a8c7c', '#7d8794', '#a08a78', '#87939c'];
+const PROPS = { day: ['🌳', '🚲', '🗑️', '🚏', '🛵', '🌳'], night: ['💡', '🛵', '🗑️', '🏮', '🚕', '💡'] };
+function hashStr(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
+
 function panoPanels(spot, sc) {
   const rd = rivalDirs(spot);
+  const night = sc.time === 'night' || sc.time === 'dinner';
   const one = DIRS.map(d => {
     const pois = spot.pois.filter(p => p.dir === d);
-    let x = 20;
-    const blds = pois.map((p, i) => {
+    const seed = hashStr(spot.tplId + d);
+    let back = '';
+    for (let i = 0, x = -10; x < PANEL_W; i++) {
+      const w = 50 + (seed >> i) % 40, h = 60 + ((seed >> (i + 2)) % 70);
+      back += `<div class="bldg back" style="left:${x}px;width:${w}px;height:${h}px;background:${FILLER[(seed + i) % FILLER.length]}"><div class="win"></div></div>`;
+      x += w + 4;
+    }
+    const w = pois.length > 1 ? 120 : 150, gap = 26;
+    let x = Math.round((PANEL_W - (pois.length * w + (pois.length - 1) * gap)) / 2);
+    const blds = pois.map(p => {
       const P = POI[p.id];
-      const w = 120 - (pois.length - 1) * 15, h = 70 + ((p.id.length * 13) % 50) + p.scale * 20;
+      const h = 92 + ((p.id.length * 13) % 40) + p.scale * 18;
       const key = `${sc.spot}:${p.dir}:${p.id}`;
       const html = `<div class="bldg tap ${Object.keys(sc.seen).some(k => k.startsWith(key + ':')) ? 'seen' : ''}" data-act="poi" data-key="${key}" data-poi="${p.id}" style="left:${x}px;width:${w}px;height:${h}px;background:${P.color}"><span class="em">${P.emoji}</span>${P.name}<div class="win"></div></div>`;
-      x += w + 30;
+      x += w + gap;
       return html;
     }).join('');
-    const rivals = spot.rivals.map((r, i) => rd[i] === d ? `<div class="rstall" style="left:${200 + (i % 2) * 70}px">${CATEGORIES[r.cat].emoji}${esc(r.name)}<br><b>${r.price}元</b></div>` : '').join('');
+    const props = [0, 1, 2].map(i => `<span class="prop" style="left:${20 + i * 120 + (seed >> i) % 40}px">${PROPS[night ? 'night' : 'day'][(seed + i) % 6]}</span>`).join('');
+    const rivals = spot.rivals.map((r, i) => rd[i] === d ? `<div class="rstall" style="left:${40 + (i % 2) * 190}px">${CATEGORIES[r.cat].emoji}${esc(r.name)}<br><b>${r.price}元</b></div>` : '').join('');
     const walkers = walkersFor(spot, pois, sc.time);
-    return `<div class="pano-panel"><div class="sky" style="background:${SKY[sc.time]}"></div><div class="ground"></div><span class="dir-label">${DIR_NAME[d]}</span>${blds}${rivals}${walkers}</div>`;
+    return `<div class="pano-panel"><div class="sky" style="background:${SKY[sc.time]}"></div>${back}<div class="ground"></div><span class="dir-label">${DIR_NAME[d]}</span>${blds}${props}${rivals}${walkers}</div>`;
   }).join('');
   return one + one + one;
 }
@@ -94,7 +109,7 @@ function walkersFor(spot, pois, t) {
   for (const p of pois) {
     const pop = POI[p.id].pop[t] || {};
     for (const [g, n] of Object.entries(pop)) {
-      const cnt = Math.min(7, Math.round(n * p.scale / 28));
+      const cnt = Math.min(7, Math.ceil(n * p.scale / 30));
       for (let i = 0; i < cnt; i++) {
         k++;
         const fast = g === 'commuter';
