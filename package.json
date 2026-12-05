@@ -1,0 +1,16 @@
+{
+  "name": "laoban-bu-shaoxin",
+  "version": "0.1.0",
+  "description": "《老板，不烧心！》AI 市井餐饮经营喜剧模拟（Opus 独立版）",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test tests/",
+    "balance": "node tools/balance.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  }
+}
