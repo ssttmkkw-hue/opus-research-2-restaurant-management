@@ -385,7 +385,7 @@ export function runDay(state, planIn) {
     slots: R.slots, bySeg: R.bySeg, toRivals, nicheServed: R.nicheServed,
     revenue: revenue, addonRev: addonRev + extraAddon, clearRev, totalRev, cogs, wasteCost, waste, carry, clearSold, donated, purchase, unitCost: uc,
     addonCost: addonCost + extraAddonCost, policyVar, commission, packing, fee, util, wages, policyDaily: agg.daily, interest, feesTotal, fixed,
-    profit, cashIn, cashOut: cashOut + purchase, cash: state.cash, prepaidUse,
+    profit, cashIn, cashOut: cashOut + purchase, cash: state.cash, cashStart: L.cash0, prepaidUse,
     repBefore, rep: state.rep, awareness: state.awareness, regulars: sumRegulars(state.regulars), regBefore, regDelta, complaints: complaintsToday,
     fatigue: state.fatigue, rivalNews, notes: today.notes.slice(), breakEven: breakEvenInfo(state, plan),
   };
