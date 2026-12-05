@@ -571,6 +571,33 @@ export function applyUpgrade(state, id) {
   return { ok: true, msg: `${opt.name}：完成` };
 }
 
+// 转行：旧设备按三成卖掉，买新品类的设备；菜单换了，大部分熟客要重新攒
+export function switchOptions(state) {
+  const old = CATEGORIES[state.category];
+  const resale = Math.round(old.equip * 0.3);
+  return Object.values(CATEGORIES).filter(c => c.id !== state.category).map(c => ({ id: c.id, name: c.name, emoji: c.emoji, cost: c.equip, resale, net: c.equip - resale }));
+}
+export function switchCategory(state, catId) {
+  const opt = switchOptions(state).find(o => o.id === catId);
+  if (!opt) return { ok: false, msg: '不能这样转' };
+  if (opt.net > state.cash) return { ok: false, msg: `现金不够：净花费 ${opt.net} 元，手上只有 ${r0(state.cash)} 元` };
+  const old = CATEGORIES[state.category];
+  receive(state, opt.resale, 'sale_asset', `旧${old.name}设备卖给收废品的`);
+  pay(state, opt.cost, 'equip', `${opt.name}设备`);
+  const lostInv = state.inventory.units * state.inventory.unitCost;
+  if (lostInv > 0) state.totals.waste += lostInv;
+  state.inventory = { units: 0, unitCost: 0 };
+  state.outlet.equipValue = Math.max(0, state.outlet.equipValue - old.equip - old.equip * 0.55 * state.outlet.pots) + opt.cost;
+  state.outlet.pots = 0;
+  for (const g of SEGMENT_IDS) state.regulars[g] = (state.regulars[g] || 0) * 0.3;
+  state.category = catId;
+  state.plan = defaultPlan(state);
+  state.anchorPrice = state.plan.price;
+  state.flags.switched = (state.flags.switched || 0) + 1;
+  state.story.push({ day: state.day, type: 'switch', text: `从${old.name}转行卖${opt.name}（旧设备卖了 ${opt.resale}，新设备 ${opt.cost}）` });
+  return { ok: true, msg: `转行成功：明天开始卖${opt.name}。老熟客只剩三成。` };
+}
+
 export function borrow(state, amount) {
   amount = Math.max(0, Math.min(30000 - state.debt, Math.round(amount)));
   if (!amount) return { ok: false, msg: '借不到了（网贷额度 3 万）' };

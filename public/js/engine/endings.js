@@ -44,7 +44,12 @@ export function computeEnding(state, reason = 'complete') {
   if (T.waste > 2500) T_('waste', '垃圾桶喂养员', `一个月倒掉了价值 ${r0(T.waste)} 元的货。`, 71);
   if (state.sickDays >= 2) T_('sick', '用命换钱的人', `累倒了 ${state.sickDays} 次。`, 69);
   if (state.debt > 5000) T_('debt', '网贷 VIP', `欠着 ${r0(state.debt)} 元网贷。`, 79);
-  if (!titles.length || (gain > 0 && titles.every(t => t.score < 75))) T_('steady', gain > 3000 ? '稳稳的幸福' : '平平无奇小老板', `30 天，${gain >= 0 ? '赚了' : '亏了'} ${r0(Math.abs(gain))}。不是每个创业故事都要大起大落。`, 60);
+  if (state.flags.switched) T_('switch', state.flags.switched >= 2 ? '转行专业户' : '及时掉头的人', `中途转行 ${state.flags.switched} 次。方向错了，越努力越亏。`, 74);
+  if (!titles.length || (gain > 0 && titles.every(t => t.score < 75))) {
+    if (gain > 3000) T_('steady', '稳稳的幸福', `30 天赚了 ${r0(gain)}。不是每个创业故事都要大起大落。`, 60);
+    else if (gain >= -2000) T_('steady', '平平无奇小老板', `30 天，${gain >= 0 ? '赚了' : '亏了'} ${r0(Math.abs(gain))}。累是真累，账也是真平。`, 60);
+    else T_('tuition', '一万块的 MBA', `30 天交了 ${r0(-gain)} 元学费。学到的东西，下一次开摊时自然会兑现。`, 60);
+  }
   titles.sort((a, b) => b.score - a.score);
   let grade;
   if (reason === 'broke') grade = 'D';

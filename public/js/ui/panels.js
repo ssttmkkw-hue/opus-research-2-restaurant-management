@@ -30,6 +30,9 @@ function upgrade() {
   const sheet = openModal(`${head('🛠️ 人手 · 设备 · 门面')}
     <div class="muted small">现在：${S.outlet.format === 'shop' ? '小门面' : '流动小摊'} · 帮工 ${S.outlet.staff} 人 · 设备 ${1 + S.outlet.pots} 套${S.outlet.canopy ? ' · 有雨棚' : ''}${S.outlet.sign ? ' · 有灯箱' : ''}${S.outlet.decor ? ` · 装修 ${yuan(S.outlet.decor)}` : ''}</div>
     ${opts.map(o => `<button class="choice" data-pa="buy" data-id="${o.id}"><b>${esc(o.name)} ${o.cost ? `· ${yuan(o.cost)}` : ''}</b><span class="hint">${esc(o.desc)}${o.capex ? '（资产投入：不算当日亏损，但钱花出去了）' : ''}</span></button>`).join('')}
+    <div class="section-title" style="margin-left:0">🔁 转行（选错品类时的后悔药）</div>
+    <div class="muted small">旧设备按三成卖掉，买新设备；剩货作废，熟客只剩三成。</div>
+    <div class="chips" style="margin-top:6px">${G.switchOptions(S).map(o => `<button class="chip" data-pa="switch" data-id="${o.id}">${o.emoji}${o.name} 净花 ${o.net}</button>`).join('')}</div>
     <div class="section-title" style="margin-left:0">💳 钱</div>
     <div class="muted small">网贷：已借 ${yuan(S.debt)}（日息千分之一，年化约 36%）${S.debtFamily ? ` · 欠二舅 ${yuan(S.debtFamily)}` : ''}${S.prepaid > 0 ? ` · 会员预存（欠顾客）${yuan(S.prepaid)}` : ''}</div>
     <div class="row" style="margin-top:6px"><button class="btn small ghost" data-pa="borrow">借 5000</button><button class="btn small ghost" data-pa="repay" ${S.debt <= 0 ? 'disabled' : ''}>还 5000</button></div>`);
@@ -39,6 +42,11 @@ function upgrade() {
       if (o.id === 'decor' && !confirm(`装修 5000 元？顾客感知品质只会小幅提升。\n（实哥：你先告诉我，日均赚多少？）`)) return;
       if (o.id === 'shop' && !confirm(`盘门面：转让费 ${S.spot.transfer} + 押金 ${S.spot.shopRent * 15}，之后每天房租 ${S.spot.shopRent}（现在摊位费 ${S.spot.stallFee}）。确定？`)) return;
       const r = G.applyUpgrade(S, o.id); toast(r.msg); save(); closeModal(); App.render();
+    },
+    switch: el => {
+      const o = G.switchOptions(S).find(x => x.id === el.dataset.id);
+      if (!confirm(`改卖${o.name}？\n旧设备卖 ${o.resale}，新设备 ${o.cost}，净花 ${o.net} 元。熟客只剩三成，剩货作废。\n（实哥：方向错了，越努力越亏。但别三天两头转。）`)) return;
+      const r = G.switchCategory(S, o.id); toast(r.msg); if (r.ok) App.ui.plan = null; save(); closeModal(); App.render();
     },
     borrow: () => { const r = G.borrow(S, 5000); toast(r.msg); save(); closeModal(); App.render(); },
     repay: () => { const r = G.repay(S, 5000); toast(r.msg); save(); closeModal(); App.render(); },

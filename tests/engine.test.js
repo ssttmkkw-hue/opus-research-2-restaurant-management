@@ -123,3 +123,18 @@ test('平衡护栏：会算账的玩家明显优于无脑默认；盲目扩张�
   assert.ok(med(smart) > med(base) + 1500, `smart ${med(smart)} vs base ${med(base)}`);
   assert.ok(Math.min(...exp) < Math.min(...base), '扩张应当有更大的下行风险');
 });
+
+test('转行：设备买卖记账、熟客打折、计划重置，账本仍闭合', () => {
+  const s = G.createGame('SW-1'); G.setupBusiness(s, 0, 'naicha');
+  for (let d = 0; d < 5; d++) { G.runDay(s, s.plan); G.endDay(s); }
+  const regs = G.sumRegulars(s.regulars);
+  const r = G.switchCategory(s, 'zhujiao');
+  assert.ok(r.ok, r.msg);
+  assert.equal(s.category, 'zhujiao');
+  assert.ok(G.sumRegulars(s.regulars) <= regs * 0.31 + 1e-9);
+  for (let d = 0; d < 5; d++) { G.runDay(s, s.plan); G.endDay(s); }
+  const daily = s.history.reduce((a, h) => a + h.cashIn - h.cashOut, 0);
+  const extra = s.ledgerExtra.reduce((a, e) => a + e.amount, 0);
+  assert.ok(Math.abs(s.cash - (10000 + daily + extra)) < 0.01);
+  assert.ok(s.story.some(x => x.type === 'switch'));
+});
