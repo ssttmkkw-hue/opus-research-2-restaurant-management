@@ -39,7 +39,10 @@ function draft() {
 }
 
 const lastOpen = S => S.history.slice().reverse().find(h => !h.closed);
-const stockSuggest = h => Math.max(10, r0((h.served + h.lostSoldOut) * 1.05));
+const ordersToday = S => (S.orders || []).filter(o => o.startDay <= S.day && o.endDay >= S.day && !o.cancelled);
+const orderServed = h => Object.entries(h.nicheServed || {}).filter(([k]) => k.startsWith('order:')).reduce((a, [, v]) => a + v, 0);
+// 建议备货 = 上次散客需求 ×1.05 + 今天的团餐
+const stockSuggest = (h, S = App.S) => Math.max(10, r0((h.served + h.lostSoldOut - orderServed(h)) * 1.05 + ordersToday(S).reduce((a, o) => a + o.count, 0)));
 // ——— 备战 ———
 export function renderMorning() {
   const S = App.S;
@@ -91,6 +94,7 @@ export function renderMorning() {
         ${App.ui.firstHint && !last ? `<span class="muted small">实哥粗估头一天能卖 ${App.ui.firstHint} 份上下（±30%）</span>` : ''}
         <button class="chip" data-act="stock" data-d="-50">−50</button><button class="chip" data-act="stock" data-d="50">+50</button>
       </div>
+      ${ordersToday(S).length ? `<div class="small" style="margin-top:4px">📦 今天有团餐 <b>${ordersToday(S).map(o => `${o.count} 份（${SLOTS.find(t => t.id === o.slot).name}）`).join('、')}</b>，会先从备货里留出来${ordersToday(S).some(o => !p.slots[o.slot]) ? ' <b class="bad">⚠️ 那个时段你没开门！</b>' : ''}</div>` : ''}
       <div class="muted small">今早进货 ${fresh} 份，花 <b>${yuan(purchase)}</b>${purchase > S.cash ? ' <b class="bad">现金不够！</b>' : ''}</div>
     </div>
     <div class="ctrl row between"><span class="lbl">➕ 加购：${esc(C.addon.name)} ${C.addon.price} 元</span><button class="chip ${p.addon ? 'on' : ''}" data-act="addon">${p.addon ? '卖' : '不卖'}</button></div>
@@ -280,9 +284,27 @@ function bubble(street, c) {
 export function afterBusiness() {
   const S = App.S;
   if (App.ui.anim) App.ui.anim.cancel = true;
-  if (S.today.visitor && !S.today.visitDone && !S.today.result.closed) { App.ui.screen = 'visit'; App.ui.visit = null; }
+  if (S.today.visitor && !S.today.visitDone && !S.today.result.closed) {
+    const id = S.today.visitor; const exp = visitExperience(S, id, S.today.result); const req = npcRequest(S, id, exp);
+    if (req.type === 'chat') { quickChat(S, id, exp, req); App.ui.screen = 'evening'; }
+    else { App.ui.screen = 'visit'; App.ui.visit = null; }
+  }
   else App.ui.screen = 'evening';
   save(); App.render(); window.scrollTo(0, 0);
+}
+
+// 没有请求的熟客只是来吃饭聊两句：不单独占一个界面，台词显示在晚间复盘里
+function quickChat(S, id, exp, req) {
+  const n = NPCS[id];
+  const memory = S.npcs[id].memory.slice(-6);
+  applyResponse(S, id, req, 'chat', exp, G.rngOf(S));
+  const vr = S.today.visitResult; vr.line = null; vr.chat = true;
+  const local = () => Local.npcOpen({ npcId: id, exp, req, memory });
+  ask('npc_open', { npc: { name: n.name, title: n.title, persona: n.persona }, memory, exp: { mood: exp.mood, facts: exp.facts }, req }, local,
+    d => (typeof d.line === 'string' && d.line.length > 0 && d.line.length < 200 ? null : 'line')).then(r => {
+    vr.line = r.line; vr.lineSrc = r.source; save();
+    if (App.ui.screen === 'evening' && App.S === S) App.render();
+  });
 }
 
 // ——— 重点顾客 ———
@@ -397,16 +419,34 @@ export function renderEvening() {
     </div>
   </div>
   ${rec.notes.length ? `<div class="card tight">${rec.notes.map(n => `<div class="small">${esc(n)}</div>`).join('')}</div>` : ''}
-  ${vr ? `<div class="card tight"><b>${NPCS[vr.npcId].emoji} ${NPCS[vr.npcId].name}</b>：${esc(vr.text)}</div>` : ''}
+  ${vr ? `<div class="card tight"><div class="npc-head"><div class="npc-ava">${NPCS[vr.npcId].emoji}</div><div class="grow"><b>${NPCS[vr.npcId].name}</b>${vr.chat ? ' <span class="muted small">来吃饭，顺便唠两句</span>' : ''}
+      ${vr.chat ? (vr.line ? `<div class="say">${esc(vr.line)} ${srcTag(vr.lineSrc)}</div>` : '<div class="say muted"><span class="spinner"></span></div>') : ''}
+      <div class="small muted">${esc(vr.chat ? vr.text.replace(/^.*?吃完点点头走了。/, '') || `信任 ${r0(vr.trust)}` : vr.text)}</div></div></div></div>` : ''}
   <div class="card"><h3>👂 路人说</h3>${rec.comments.map(c => `<div class="comment ${c.tone}"><span class="who">${c.who}</span><span class="txt">${esc(c.text)}</span></div>`).join('')}</div>
-  ${rec.closed ? '' : `<div class="card"><h3>🚶 客人去哪了</h3><div class="funnel">
-    <div class="fbar"><span class="lbl">来了想吃</span><div class="bar" style="width:${rec.demand / maxN * 60}%;background:#7aa7d8"></div><b>${r0(rec.demand)}</b></div>
-    <div class="fbar"><span class="lbl">吃上了</span><div class="bar" style="width:${rec.served / maxN * 60}%"></div><b>${r0(rec.served)}</b></div>
-    ${lost.slice(0, 4).map(l => `<div class="fbar"><span class="lbl">${esc(l.label)}</span><div class="bar ${l.k === 'rival' ? 'rival' : 'lost'}" style="width:${l.n / maxN * 60}%"></div><b>${r0(l.n)}</b></div>`).join('')}
-  </div><div class="muted small" style="margin-top:4px">平均等待 ${rec.avgWait.toFixed(1)} 分钟 · 满意度 ${r0(rec.avgSat * 100)}% · "选了对手"是对手同时段的接待量</div></div>`}
+  ${rec.closed ? '' : funnel(S, rec, lost)}
   <div class="card"><h3>📒 今日账本</h3>${ledgerTable(rec)}</div>
   ${rec.rivalNews.length ? `<div class="card"><h3>🏪 对手动向</h3>${rec.rivalNews.map(n => `<div class="news"><b>${esc(n.name)}</b>：${esc(n.label)}<div class="muted small">${esc(n.reason)}${n.ai ? ' ' + srcTag('ai') : ''}</div>${n.line ? `<div class="small">「${esc(n.line)}」</div>` : ''}</div>`).join('')}</div>` : ''}
   <div class="dock">${S.cash < 0 ? `<button class="btn grow big" data-act="next-day">💸 现金为负……</button>` : `<button class="btn grow big" data-act="next-day">${last ? '月底结算 🏁' : '下一天 →'}</button>`}</div>`;
+}
+
+function funnel(S, rec, lost) {
+  const M = rec.market; const C = CATEGORIES[S.category];
+  const bar = (label, n, cls, max, extra = '') => `<div class="fbar"><span class="lbl">${label}</span><div class="bar ${cls}" style="width:${Math.max(1, n / max * 58)}%"></div><b>${r0(n)}</b>${extra}</div>`;
+  if (!M) return '';
+  const max = Math.max(1, M.pool);
+  const word = C.kind === 'snack' ? '想喝点什么' : '想吃饭';
+  const qs = lost.filter(l => l.k !== 'rival');
+  return `<div class="card"><h3>🚶 附近的人都去哪了</h3>
+    <div class="muted small" style="margin-bottom:6px">你开门的${M.slots.length}个时段里，路过且${word}的人（估算）：</div>
+    <div class="funnel">
+      ${bar(`${word}的路人`, M.pool, 'pool', max)}
+      ${bar('<b>来你这儿</b>', M.mine, 'mine', max)}
+      ${bar('　└ 吃上了', rec.served, '', max)}
+      ${qs.map(l => bar(`　└ ${esc(l.label)}`, l.n, 'lost', max)).join('')}
+      ${M.rivals.slice(0, 3).map(x => bar(`去了${esc(x.name)}`, x.n, 'rival', max, `<span class="muted small"> ${CATEGORIES[x.cat].emoji}${x.price}元</span>`)).join('')}
+      ${bar(C.kind === 'snack' ? '没买/别处买' : '回家/食堂/外卖', M.other, 'other', max)}
+    </div>
+    <div class="muted small" style="margin-top:4px">平均等待 ${rec.avgWait.toFixed(1)} 分钟 · 满意度 ${r0(rec.avgSat * 100)}%${rec.weather === 'rain' || rec.weather === 'storm' ? ' · 下雨，很多人不出门' : ''}</div></div>`;
 }
 
 export function ledgerTable(rec) {

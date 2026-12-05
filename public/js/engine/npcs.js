@@ -100,7 +100,7 @@ export function visitExperience(state, npcId, rec) {
   if (broken.length) { facts.push(`老板之前答应他"${broken[0].text}"，但没做到`); sat -= 0.2; }
   const kept = st.promises.filter(p => !p.broken && p.active);
   if (kept.length) facts.push(`老板答应的"${kept[0].text}"一直做到了`);
-  return { npcId, sat: Math.max(0, Math.min(1, sat)), soldOut, wait, rel, facts, mood: sat > 0.66 ? 'happy' : sat > 0.48 ? 'ok' : 'unhappy' };
+  return { npcId, day: state.day, sat: Math.max(0, Math.min(1, sat)), soldOut, wait, rel, facts, mood: sat > 0.66 ? 'happy' : sat > 0.48 ? 'ok' : 'unhappy' };
 }
 
 // 根据体验挑一个"请求"（引擎决定可以提什么，AI 负责说法）

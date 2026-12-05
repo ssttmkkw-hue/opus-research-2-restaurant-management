@@ -243,3 +243,4 @@ textarea { resize: vertical; min-height: 70px; }
 .report .card { margin: 10px 0; }
 .title-screen input.seed { width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--line); font-size: 15px; margin-top: 8px; }
 .ai-status { font-size: 12.5px; margin-top: 14px; color: var(--ink2); }
+.fbar .bar.pool { background: #c9b79c; } .fbar .bar.mine { background: #7aa7d8; } .fbar .bar.other { background: #d8d0c4; }

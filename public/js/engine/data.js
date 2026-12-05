@@ -24,7 +24,7 @@ export const SEGMENT_IDS = Object.keys(SEGMENTS);
 // 食材档次。heartburn = 每份引发"烧心"投诉的概率（延迟两天反映到口碑）
 export const QUALITY = [
   { id: 0, name: '将就', desc: '便宜油、临期料，省钱但有人会烧心', costMult: 0.75, taste: -0.45, heartburn: 0.035 },
-  { id: 1, name: '实在', desc: '正经菜场货，不坑人也不惊艳', costMult: 1.0, taste: 0, heartburn: 0.0012 },
+  { id: 1, name: '实在', desc: '正经菜场货，不坑人也不惊艳', costMult: 1.0, taste: 0, heartburn: 0.0006 },
   { id: 2, name: '讲究', desc: '好油好肉当天采购，吃了不烧心', costMult: 1.35, taste: 0.5, heartburn: 0 },
 ];
 export const PORTION = [

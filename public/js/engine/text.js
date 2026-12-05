@@ -1,13 +1,20 @@
 // 路人吐槽（弹幕式反馈）：每一句都由当天的真实数据触发，让玩家"听得到"经营问题。
 import { CATEGORIES, SEGMENTS, QUALITY } from './data.js';
 
-const P = (rng, arr) => arr[Math.floor(rng.next() * arr.length)];
+// 选一句最近 4 天没说过的；全说过了就随便挑（由调用方降优先级）
+let RECENT = new Set();
+const P = (rng, arr) => {
+  const fresh = arr.filter(x => !RECENT.has(x));
+  const pick = (fresh.length ? fresh : arr)[Math.floor(rng.next() * (fresh.length || arr.length))];
+  return pick;
+};
 const r0 = Math.round;
 
 export function buildComments(state, rec, res, offers, rng) {
   const C = CATEGORIES[state.category];
   const out = [];
-  const add = (pri, who, text, tone = 'neutral') => out.push({ pri: pri + rng.next() * 0.5, who, text, tone });
+  RECENT = new Set(state.history.slice(-4).flatMap(h => (h.comments || []).map(c => c.text)));
+  const add = (pri, who, text, tone = 'neutral') => out.push({ pri: pri + rng.next() * 0.5 - (RECENT.has(text) ? 4 : 0), who, text, tone });
   if (rec.closed) {
     add(9, '🧹', P(rng, ['今天这摊子怎么没出？', '老板呢？我专门绕路过来的…', '没开门，那我去隔壁了。']), 'bad');
     return finish(out);
@@ -57,14 +64,16 @@ export function buildComments(state, rec, res, offers, rng) {
   if (tr && tr.n > 20) {
     const r = state.rivals.find(x => x.id === tr.id);
     if (r) {
+      const same = r.cat === state.category;
       const cheaper = r.price < price;
-      add(7, '👀', cheaper ? P(rng, [
+      if (!same && price >= r.price * 1.8) add(7, '👀', P(rng, [
+        `你这一份的钱，够我在${r.name}吃${Math.floor(price / r.price)}顿${CATEGORIES[r.cat].name.replace('铺', '')}。`,
+        `${price} 块？我去${r.name}那儿${r.price} 块就饱了，剩下的钱买瓶冰红茶不香吗。`,
+      ]), 'bad');
+      else if (same || !cheaper) add(7, '👀', cheaper ? P(rng, [
         `${r.name}那边才 ${r.price} 块，我先去那边了。`,
         `隔壁${r.name}便宜 ${Math.round((price - r.price) * 10) / 10} 块，一个月就是一顿火锅钱。`,
-      ]) : P(rng, [
-        `${r.name}家人多，人多的肯定不会差吧。`,
-        `我在${r.name}家吃惯了，换一家还得适应。`,
-      ]), 'bad');
+      ]) : P(rng, RIVAL_PULL[r.type](r, C)), 'bad');
     }
   }
   // 份量
@@ -113,9 +122,29 @@ export function buildComments(state, rec, res, offers, rng) {
     else if (k.startsWith('order:')) add(5, '📦', `团餐订单送了 ${r0(n)} 份。`, 'good');
     else add(6, '✨', `新开发的客群来了 ${r0(n)} 人。`, 'good');
   }
-  if (!out.length) add(1, '🙂', P(rng, ['平平无奇的一天。', '路人匆匆，生意一般。', '今天没什么特别的，就是累。']), 'neutral');
+  // 没什么大事时，来一句"人间烟火"（按今天最主要的客群）
+  if (out.length < 2) add(1, SEGMENTS[top].emoji, P(rng, FLAVOR[top] || FLAVOR.worker), 'neutral');
   return finish(out);
 }
+
+const FLAVOR = {
+  worker: ['吃完这碗，下午还能再扛二十袋水泥。', '老板，饭多给点，汤少给点，汗已经够咸了。', '我们工头说了，吃饱的人不偷懒。'],
+  office: ['吃完回去开会，希望下午别被点名。', '这顿我要拍照报销……哦，不能报。', '我的午休只有一小时，排队用掉二十分钟，吃饭用掉五分钟，剩下的用来后悔。'],
+  student: ['这顿吃完，这周生活费还剩 37 块。', '室友让我带饭，我先替他尝尝咸淡。', '比食堂好吃，比外卖便宜，我愿称之为平替之光。'],
+  auntie: ['我是买菜顺路的，顺路顺了一个月了。', '我在小区群里问了，都说你家干净。', '小老板，下次少放点盐，我们老年人得注意。'],
+  commuter: ['边走边吃，地铁上不让吃，我得快点。', '早上来不及吃饭，全靠你续命了。', '不用找零了……啊不，还是找一下吧。'],
+  nightowl: ['凌晨了，人生的意义就是这一口热的。', '下夜班的人，就靠这口热乎的撑着。', '老板，再来一份，今天的烦恼还没吃完。'],
+};
+
+// 顾客为什么选了对手：按对手性格给理由
+const RIVAL_PULL = {
+  lowprice: r => [`${r.name}量大管饱，价格还低，我图啥呢。`, `${r.name}那锅从早炖到晚，香味飘半条街。`],
+  craftsman: r => [`${r.name}的手艺没得说，贵点也认了。`, `${r.name}说他那锅老卤吊了十年，我信了。`],
+  influencer: r => [`${r.name}家那面打卡墙拍照好看，我先去发个朋友圈。`, `${r.name}今天直播抽奖，排队的都是举着手机的。`],
+  chain: r => [`${r.name}扫码领券减三块，系统还给我发了生日祝福。`, `连锁店好歹有个牌子，吃坏了能找总部投诉。`],
+  neighbor: r => [`${r.name}看着我长大的，不去她家我妈会骂我。`, `${r.name}家人多，人多的肯定不会差吧。`, `我在${r.name}家吃惯了，换一家还得适应。`],
+  expander: r => [`${r.name}又开了个档口，排场挺大，去凑个热闹。`, `${r.name}门口的充气拱门都立起来了，好像在搞活动。`],
+};
 
 function finish(out) {
   return out.sort((a, b) => b.pri - a.pri).slice(0, 5).map(({ who, text, tone }) => ({ who, text, tone }));

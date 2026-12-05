@@ -422,7 +422,7 @@ export const EVENTS = {
   // ——— 设备转让 ———
   equipment_sale: {
     title: '隔壁转让设备', emoji: '🔧', speaker: '',
-    when: s => s.rivals.some(r => r.closed && r.closedDay >= s.day - 2 && !r.sold) && s.outlet.pots < 2, weight: () => 4,
+    when: s => s.rivals.some(r => r.closed && r.closedDay >= s.day - 2 && !r.sold) && s.outlet.pots < 2, weight: () => 4, cooldown: 8,
     setup(s) { const r = s.rivals.find(x => x.closed && x.closedDay >= s.day - 2 && !x.sold); return { rivalId: r.id, price: r0(CATEGORIES[s.category].equip * 0.22 / 50) * 50 }; },
     text(s, d) { const r = s.rivals.find(x => x.id === d.rivalId); return `${r.name}的店关了。他蹲在门口抽烟：「设备九成新，${d.price} 块全拿走，比收废品的强。」`; },
     choices: (s, d) => [

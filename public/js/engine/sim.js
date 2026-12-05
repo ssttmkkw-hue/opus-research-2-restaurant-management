@@ -91,6 +91,14 @@ export function simulateDay(market, sellers, rng) {
     for (const g of SEGMENT_IDS) res[s.id].bySeg[g] = { served: 0, anon: 0, sat: 0 };
   }
   const totals = { pool: {}, outside: 0 };
+  // 团餐等预订单：早上先把货留出来（提前打包，不占用现场出餐）
+  for (const n of market.niches || []) {
+    if (!n.fixed) continue;
+    const s = sellers.find(x => x.id === n.sellerId); if (!s || s.closed || !s.slots[n.slot]) continue;
+    const r = res[s.id];
+    const keep = Math.min(n.count, r.stockLeft);
+    r.stockLeft -= keep; r.reserved = (r.reserved || 0) + keep; n._reserved = keep;
+  }
   // 对每个商家记录：失去的顾客流向谁
   for (const slot of SLOTS) {
     const t = slot.id;
@@ -101,14 +109,14 @@ export function simulateDay(market, sellers, rng) {
       const dem = {}; const segDem = {};
       for (const s of open) { dem[s.id] = 0; segDem[s.id] = {}; }
       let waits = Object.fromEntries(open.map(s => [s.id, CATEGORIES[s.cat].prepSec / 60]));
-      let outside = 0;
+      let outside = 0, slotPool = 0;
       for (let iter = 0; iter < 4; iter++) {
         for (const s of open) { dem[s.id] = 0; segDem[s.id] = {}; }
         outside = 0;
         for (const g of SEGMENT_IDS) {
           const pool = (pass[g] || 0) * (NEED[kind][t][g] || 0) * (market.segMult?.[g] ?? 1);
           if (pool <= 0) continue;
-          if (iter === 0) totals.pool[g] = (totals.pool[g] || 0) + pool;
+          if (iter === 0) { totals.pool[g] = (totals.pool[g] || 0) + pool; slotPool += pool; }
           // 熟客：每天按频率来，若该店本时段开门且对他依然可接受，就优先来
           let regTotal = 0;
           const regBy = {};
@@ -143,6 +151,8 @@ export function simulateDay(market, sellers, rng) {
           waits[s.id] = iter === 0 ? nw : waits[s.id] * 0.5 + nw * 0.5;
         }
       }
+      totals.slot = totals.slot || {};
+      (totals.slot[t] = totals.slot[t] || {})[kind] = { pool: slotPool, outside };
       // 产能与库存约束；抽样噪声
       for (const s of open) {
         const r = res[s.id];
@@ -195,6 +205,13 @@ export function simulateDay(market, sellers, rng) {
     const r = res[s.id];
     let d = n.count * (n.ignoreRain ? 1 : (market.rainFactor?.[s.id] ?? 1));
     if (rng && !n.fixed) d = rng.count(d);
+    if (n.fixed) {
+      const served = n._reserved || 0;
+      r.served += served; r.revenue += served * (n.price ?? s.price);
+      r.nicheServed[n.id] = (r.nicheServed[n.id] || 0) + served;
+      r.satSum += served * (n.sat ?? 0.7);
+      continue;
+    }
     const spare = Math.max(0, (r.slots[n.slot]?.cap ?? serviceRate(s) * 2) - (r.slots[n.slot]?.served ?? 0));
     const served = Math.min(d, spare, r.stockLeft);
     r.stockLeft -= served; r.served += served; r.revenue += served * (n.price ?? s.price);

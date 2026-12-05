@@ -91,7 +91,7 @@ export function legalRivalActions(r, ctx) {
   if (r.cash > 3000 && r.staff < 3) acts.push({ id: 'hire', label: '加一个帮工' });
   if (r.staff > 0) acts.push({ id: 'fire', label: '辞掉一个帮工' });
   if (ctx.priceWar && !r.truce && ctx.sameKind) acts.push({ id: 'propose_truce', label: '找玩家谈"错峰不打价格战"' });
-  if (r.lossStreak >= 4 || r.cash < r.fixed * 3) acts.push({ id: 'exit', label: '关店转让设备' });
+  if (r.lossStreak >= 7 || r.cash < r.fixed * 3 || (ARCHETYPES[r.type].kpiDays && r.lossStreak >= ARCHETYPES[r.type].kpiDays)) acts.push({ id: 'exit', label: '关店转让设备' });
   if (ARCHETYPES[r.type].expands && !r.expanded && r.cash > 6000) acts.push({ id: 'expand', label: '开第二个档口' });
   return acts;
 }
@@ -105,11 +105,14 @@ export function decideRival(r, ctx, rng) {
   const h = r.history.slice(-3);
   const avgProfit = h.length ? h.reduce((x, y) => x + y.profit, 0) / h.length : 0;
   const lostToPlayer = ctx.lostToPlayer || 0;
+  // 小老板不会天天折腾：刚动过手的几天里更倾向观望（快亏死时除外）
+  const since = r.lastAction && r.lastAction.id !== 'hold' ? (ctx.day ?? 99) - r.lastAction.day : 99;
+  const calm = since < 3 && r.cash > r.fixed * 5 ? 2.6 - since * 0.6 : 0;
   const scores = {};
   for (const act of acts) {
     let s = 0;
     switch (act.id) {
-      case 'hold': s = 1 + a.stubborn * 1.5 + (avgProfit > 200 ? 1 : 0); break;
+      case 'hold': s = 1 + a.stubborn * 1.5 + (avgProfit > 200 ? 1 : 0) + calm; break;
       case 'cut': s = (avgProfit < 100 ? 1.2 : 0) + a.aggression * (lostToPlayer > 15 ? 1.5 : 0.3) + (ctx.playerCheaper ? a.aggression : 0); break;
       case 'cut2': s = a.aggression * (lostToPlayer > 30 ? 1.4 : 0) + (r.cash > 8000 ? 0.3 : -0.5); break;
       case 'raise': s = (ctx.soldOutOften ? 1.6 : 0) + (avgProfit > 400 ? 0.6 : 0) + (ctx.playerPricier ? 0.6 : 0) - a.aggression * 0.5; break;
@@ -119,7 +122,7 @@ export function decideRival(r, ctx, rng) {
       case 'hire': s = (ctx.queueLoss > 15 ? 1.6 : 0) - 0.3; break;
       case 'fire': s = (avgProfit < 0 && !ctx.queueLoss ? 1.0 : -0.5); break;
       case 'propose_truce': s = a.coop * 2.2; break;
-      case 'exit': s = (r.lossStreak >= 6 ? 4 : 1) + (r.cash < r.fixed * 2 ? 3 : 0) + (a.kpiDays && r.lossStreak >= a.kpiDays ? 5 : 0); break;
+      case 'exit': s = (r.lossStreak >= 10 ? 4 : 0.3) + (r.cash < r.fixed * 3 ? 4 : 0) + (a.kpiDays && r.lossStreak >= a.kpiDays ? 5 : 0); break;
       case 'expand': s = 1.5; break;
     }
     scores[act.id] = s + rng.range(0, 0.6);

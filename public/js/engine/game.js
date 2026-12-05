@@ -401,6 +401,7 @@ export function runDay(state, planIn) {
     repBefore, rep: state.rep, awareness: state.awareness, regulars: sumRegulars(state.regulars), regBefore, regDelta, complaints: complaintsToday,
     fatigue: state.fatigue, rivalNews, notes: today.notes.slice(), breakEven: breakEvenInfo(state, plan),
   };
+  rec.market = marketView(state, plan, res, closed);
   rec.comments = buildComments(state, rec, res, offers, rng);
   state.history.push(rec);
   const T = state.totals;
@@ -486,6 +487,22 @@ function settleRivals(state, res, offers, market, rng) {
     state.flags.newcomerDay = state.day + 2;
   }
   return news;
+}
+
+// 晚间复盘用：你开门的时段里，附近"想吃这一口"的人都去哪了
+function marketView(state, plan, res, closed) {
+  if (closed) return null;
+  const kind = CATEGORIES[state.category].kind;
+  const slots = SLOT_IDS.filter(t => plan.slots[t]);
+  const T = res._totals.slot || {};
+  const pool = slots.reduce((a, t) => a + (T[t]?.[kind]?.pool || 0), 0);
+  const mine = slots.reduce((a, t) => a + (res.player.slots[t]?.demand || 0), 0);
+  const rivals = state.rivals.filter(r => !r.closed && res[r.id] && CATEGORIES[r.cat].kind === kind)
+    .map(r => ({ name: r.name, cat: r.cat, price: r.price, n: slots.reduce((a, t) => a + (res[r.id].slots[t]?.demand || 0), 0) }))
+    .filter(x => x.n > 0.5).sort((a, b) => b.n - a.n);
+  const rivalSum = rivals.reduce((a, x) => a + x.n, 0);
+  const other = Math.max(0, pool - mine - rivalSum);
+  return { pool, mine, rivals, other, slots };
 }
 
 // ——— 账本工具 ———
